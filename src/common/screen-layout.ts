@@ -19,6 +19,7 @@ const CHOICES = {
   buttonPosition: LAYOUT_POSITIONS,
   buttonStyle: ['Modern', 'Classic'],
   keyboardSound: ['Off', 'Click 1', 'Click 2'],
+  candidatePosition: ['Right', 'Left', 'Top', 'Bottom'],
 } as const;
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -33,6 +34,10 @@ export function sanitizeScreenLayout(raw: string): string {
   } catch {
     throw new BadRequestException('Screen layout must be valid JSON.');
   }
+  return JSON.stringify(cleanLayout(input));
+}
+
+function cleanLayout(input: any): Record<string, any> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Screen layout must be an object.');
   const out: Record<string, any> = {};
 
@@ -74,5 +79,49 @@ export function sanitizeScreenLayout(raw: string): string {
       out.colors[k] = String(input.colors[k]).toUpperCase();
     }
   }
-  return JSON.stringify(out);
+  return out;
+}
+
+// The saved layouts list (`screen_layouts`): each entry has its own id, which an
+// exam references as screen_type "Screen 7:<id>". Plain "Screen 7" (exams saved
+// before there were several layouts) means the layout with id "default".
+export const MAX_SCREEN_LAYOUTS = 50;
+const LAYOUT_ID = /^[a-z0-9-]{1,40}$/;
+export function sanitizeScreenLayouts(raw: string): string {
+  if (!raw) return '[]';
+  let input: any;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    throw new BadRequestException('Screen layouts must be valid JSON.');
+  }
+  if (!Array.isArray(input)) throw new BadRequestException('Screen layouts must be a list.');
+  if (input.length > MAX_SCREEN_LAYOUTS) throw new BadRequestException(`At most ${MAX_SCREEN_LAYOUTS} screen layouts can be saved.`);
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  const list = input.map((item: any, i: number) => {
+    if (!item || typeof item !== 'object') throw new BadRequestException(`Layout ${i + 1} is invalid.`);
+    const id = String(item.id ?? '');
+    if (!LAYOUT_ID.test(id)) throw new BadRequestException(`Layout ${i + 1} has an invalid id.`);
+    if (ids.has(id)) throw new BadRequestException(`Two layouts share the id ${id}.`);
+    ids.add(id);
+    const name = String(item.name ?? '').trim();
+    if (!name) throw new BadRequestException(`Layout ${i + 1} needs a name.`);
+    if (name.length > 80) throw new BadRequestException('Layout name must be at most 80 characters.');
+    if (names.has(name.toLowerCase())) throw new BadRequestException(`Two layouts are named "${name}".`);
+    names.add(name.toLowerCase());
+    const description = String(item.description ?? '').trim();
+    if (description.length > 200) throw new BadRequestException('Layout description must be at most 200 characters.');
+    const date = (v: any) => (v && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : new Date().toISOString());
+    return {
+      id,
+      name,
+      description,
+      active: item.active !== false,
+      created_at: date(item.created_at),
+      updated_at: date(item.updated_at),
+      layout: cleanLayout(item.layout ?? {}),
+    };
+  });
+  return JSON.stringify(list);
 }

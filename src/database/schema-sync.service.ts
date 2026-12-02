@@ -132,6 +132,12 @@ export class SchemaSyncService implements OnApplicationBootstrap {
         "updated_at" TIMESTAMP NOT NULL DEFAULT now()
       )`,
       `CREATE INDEX IF NOT EXISTS "idx_magazines_collection" ON "magazines" ("collection")`,
+      // Steno / Typing folder, language + Hindi font, Live (one date) / Pre Load validity
+      `ALTER TABLE "magazines" ADD COLUMN IF NOT EXISTS "section" varchar(10) NOT NULL DEFAULT 'steno'`,
+      `ALTER TABLE "magazines" ADD COLUMN IF NOT EXISTS "language" varchar(10)`,
+      `ALTER TABLE "magazines" ADD COLUMN IF NOT EXISTS "hindi_font" varchar(30)`,
+      `ALTER TABLE "magazines" ADD COLUMN IF NOT EXISTS "validity" varchar(10) NOT NULL DEFAULT 'preload'`,
+      `ALTER TABLE "magazines" ADD COLUMN IF NOT EXISTS "valid_on" varchar(10)`,
       // Plans & pricing (manual activation) and student plan requests / subscriptions
       `CREATE TABLE IF NOT EXISTS "plans" (
         "id" uuid PRIMARY KEY DEFAULT uuid_generate_v4(),

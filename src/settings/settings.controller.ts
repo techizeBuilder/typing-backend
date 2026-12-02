@@ -10,7 +10,7 @@ import { RolesGuard, hasModule } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../entities/user.entity';
 import { SETTING_KEYS } from '../entities/app_setting.entity';
-import { sanitizeScreenLayout } from '../common/screen-layout';
+import { sanitizeScreenLayout, sanitizeScreenLayouts } from '../common/screen-layout';
 
 // Settings are Admin-only, except the payment and Refer & Earn settings on the
 // Subscription & Plan page, which Sub-Admins with that module may change.
@@ -160,6 +160,9 @@ export class SettingsController {
     // Screen layout is structured JSON: validate and normalise it.
     if (key === SETTING_KEYS.SCREEN_LAYOUT) {
       return this.service.set(key, sanitizeScreenLayout(trimmed));
+    }
+    if (key === SETTING_KEYS.SCREEN_LAYOUTS) {
+      return this.service.set(key, sanitizeScreenLayouts(trimmed));
     }
     return this.service.set(key, trimmed);
   }
