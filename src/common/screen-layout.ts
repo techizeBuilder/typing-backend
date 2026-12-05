@@ -6,13 +6,19 @@ import { BadRequestException } from '@nestjs/common';
 
 export const LAYOUT_POSITIONS = ['Left Top', 'Center Top', 'Right Top', 'Left Bottom', 'Center Bottom', 'Right Bottom'] as const;
 const BOOL_GROUPS = {
-  header: ['examName', 'mainTitle', 'instruction', 'logo', 'showHideText'],
+  header: ['title', 'examName', 'mainTitle', 'instruction', 'logo', 'showHideText'],
   buttons: ['fontSize', 'fullScreen', 'pause', 'submit'],
   candidate: ['photo', 'name', 'rollNo'],
 } as const;
 const COLOR_KEYS = ['headerBg', 'headerText', 'bodyBg', 'passageBg', 'typingBg', 'buttonBg', 'buttonText', 'border', 'submitBg', 'fontBtnBg', 'fontBtnText'] as const;
 // Points. (Layouts saved before heightUnit existed are in px; the app converts them.)
-const HEIGHTS = { header: [10, 250], passage: [10, 250], typing: [10, 250] } as const;
+const HEIGHTS = { header: [10, 600], passage: [10, 600], typing: [10, 600] } as const;
+// Passage / typing box width in % of the work area; candidate side column in px.
+const WIDTHS = { passage: [20, 100], typing: [20, 100], candidate: [100, 400] } as const;
+// Per-component placement: every component has its own slot.
+const SLOTS = ['Header Left', 'Header Center', 'Header Right', ...LAYOUT_POSITIONS, 'Above Passage', 'Below Typing Box'];
+const SIDE_SLOTS = ['Left of Passage', 'Right of Passage']; // candidate details only
+const COMPONENTS = ['logo', 'title', 'examName', 'mainTitle', 'instruction', 'candidate', 'timer', 'fontSize', 'hideText', 'fullScreen', 'pause', 'submit'];
 const TEXTS = { topHeaderTitle: 100, mainTitle: 120, subTitle: 200 } as const;
 const CHOICES = {
   timerPosition: LAYOUT_POSITIONS,
@@ -20,6 +26,7 @@ const CHOICES = {
   buttonStyle: ['Modern', 'Classic'],
   keyboardSound: ['Off', 'Click 1', 'Click 2'],
   candidatePosition: ['Right', 'Left', 'Top', 'Bottom'],
+  workArrangement: ['Stacked', 'Side by side'],
 } as const;
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -70,6 +77,29 @@ function cleanLayout(input: any): Record<string, any> {
       if (!Number.isInteger(n) || n < min || n > max) throw new BadRequestException(`heights.${k} must be a whole number from ${min} to ${max}.`);
       out.heights[k] = n;
     }
+  }
+  if (input.widths !== undefined) {
+    out.widths = {};
+    for (const [k, [min, max]] of Object.entries(WIDTHS)) {
+      if (input.widths?.[k] === undefined) continue;
+      const n = Number(input.widths[k]);
+      if (!Number.isInteger(n) || n < min || n > max) throw new BadRequestException(`widths.${k} must be a whole number from ${min} to ${max}.`);
+      out.widths[k] = n;
+    }
+  }
+  if (input.placement !== undefined) {
+    out.placement = {};
+    for (const k of COMPONENTS) {
+      const v = input.placement?.[k];
+      if (v === undefined) continue;
+      const allowed = k === 'candidate' ? [...SLOTS, ...SIDE_SLOTS] : SLOTS;
+      if (!allowed.includes(v)) throw new BadRequestException(`placement.${k} must be one of: ${allowed.join(', ')}.`);
+      out.placement[k] = v;
+    }
+  }
+  if (input.order !== undefined) {
+    if (!Array.isArray(input.order)) throw new BadRequestException('order must be a list.');
+    out.order = input.order.filter((k: any, i: number, a: any[]) => COMPONENTS.includes(k) && a.indexOf(k) === i);
   }
   if (input.colors !== undefined) {
     out.colors = {};
