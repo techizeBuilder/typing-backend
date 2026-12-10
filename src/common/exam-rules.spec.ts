@@ -38,10 +38,10 @@ describe('pattern calculation settings', () => {
   });
 });
 
-it('layout heights are 10 to 250 points', () => {
+it('layout heights are 10 to 600 points', () => {
   const save = (header: number) => JSON.parse(sanitizeScreenLayout(JSON.stringify({ heights: { header } })));
   expect(save(10)).toEqual({ heights: { header: 10 }, heightUnit: 'pt' });
-  expect(save(250).heights.header).toBe(250);
+  expect(save(600).heights.header).toBe(600);
   expect(() => save(9)).toThrow(BadRequestException);
-  expect(() => save(251)).toThrow(BadRequestException);
+  expect(() => save(601)).toThrow(BadRequestException);
 });

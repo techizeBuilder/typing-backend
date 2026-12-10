@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import { SettingsService } from './settings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard, hasModule } from '../auth/roles.guard';
-import { Roles } from '../auth/roles.decorator';
+import { Roles, RequirePermission } from '../auth/roles.decorator';
 import { UserRole } from '../entities/user.entity';
 import { SETTING_KEYS } from '../entities/app_setting.entity';
 import { sanitizeScreenLayout, sanitizeScreenLayouts } from '../common/screen-layout';
@@ -75,6 +75,33 @@ export class SettingsController {
     return { url: `/uploads/settings/${file.filename}` };
   }
 
+  // Logo of a state (Exam Management › States & Logos). Returns the URL; the page
+  // then saves it in the list via PUT /settings/exam_states.
+  @Post('state-logo')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN, UserRole.SUBADMIN)
+  @RequirePermission('exams')
+  @UseInterceptors(FileInterceptor('logo', {
+    storage: diskStorage({
+      destination: (req, file, cb) => {
+        const path = './uploads/settings';
+        if (!fs.existsSync(path)) fs.mkdirSync(path, { recursive: true });
+        cb(null, path);
+      },
+      filename: (req, file, cb) => cb(null, `state-${Date.now()}-${Math.round(Math.random() * 1e9)}${extname(file.originalname).toLowerCase()}`),
+    }),
+    // Images only (an uploaded .html/.svg would be served from /uploads).
+    limits: { fileSize: 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      const ok = /^image\/(jpeg|png|webp|gif)$/.test(file.mimetype) && /\.(jpe?g|png|webp|gif)$/i.test(file.originalname);
+      cb(ok ? null : new BadRequestException('Logo must be a JPG, PNG, WEBP or GIF image.'), ok);
+    },
+  }))
+  uploadStateLogo(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('No logo file was uploaded.');
+    return { url: `/uploads/settings/${file.filename}` };
+  }
+
   @Get(':key')
   async getOne(@Param('key') key: string) {
     return { key, value: await this.service.get(key) };
@@ -84,7 +111,9 @@ export class SettingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SUPERADMIN, UserRole.SUBADMIN)
   async update(@Request() req, @Param('key') key: string, @Body('value') value: string) {
-    if (req.user.role === UserRole.SUBADMIN && !(PLAN_SETTING_KEYS.includes(key) && hasModule(req.user, 'plans'))) {
+    const subAdminMay = (PLAN_SETTING_KEYS.includes(key) && hasModule(req.user, 'plans'))
+      || (key === SETTING_KEYS.EXAM_STATES && hasModule(req.user, 'exams'));
+    if (req.user.role === UserRole.SUBADMIN && !subAdminMay) {
       throw new ForbiddenException('Only an Admin can change this setting.');
     }
     if (typeof value !== 'string') {
@@ -163,6 +192,10 @@ export class SettingsController {
     }
     if (key === SETTING_KEYS.SCREEN_LAYOUTS) {
       return this.service.set(key, sanitizeScreenLayouts(trimmed));
+    }
+    // States for the exam region chips: validated, and exams follow renames.
+    if (key === SETTING_KEYS.EXAM_STATES) {
+      return this.service.saveExamStates(trimmed);
     }
     return this.service.set(key, trimmed);
   }

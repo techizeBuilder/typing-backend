@@ -1,11 +1,12 @@
 import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Logger, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import * as fs from 'fs';
 import { join } from 'path';
-import { EXAM_REGIONS, normalizeChoice } from '../common/exam-extras';
+import { normalizeChoice } from '../common/exam-extras';
 import { ConfigService } from '@nestjs/config';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
+import { SettingsService } from '../settings/settings.service';
 import { ExamsService } from './exams.service';
 import { Exam } from '../entities/exam.entity';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -21,6 +22,7 @@ export class ExamsController {
   constructor(
     private readonly examsService: ExamsService,
     private readonly configService: ConfigService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   @Get()
@@ -41,13 +43,13 @@ export class ExamsController {
       },
     }),
   }))
-  create(@Body() examData: any, @UploadedFile() file: Express.Multer.File): Promise<Exam> {
+  async create(@Body() examData: any, @UploadedFile() file: Express.Multer.File): Promise<Exam> {
     delete examData.rules_pdf_url;
     if (file) {
       // Store only relative path so the frontend can prepend the correct base URL
       examData.image_url = `/uploads/exams/${file.filename}`;
     }
-    normalizeChoice(examData, 'region', EXAM_REGIONS);
+    normalizeChoice(examData, 'region', (await this.settingsService.getExamStates()).map((s) => s.name));
     // Convert stringified numbers back (FormData sends everything as strings)
     const numFields = ['test_time_minutes', 'font_size_user_screen', 'font_size_test_screen', 'max_words_strokes', 'no_of_words_strokes'];
     numFields.forEach(field => {
@@ -111,7 +113,7 @@ export class ExamsController {
       examData.image_url = `/uploads/exams/${file.filename}`;
     }
     
-    normalizeChoice(examData, 'region', EXAM_REGIONS);
+    normalizeChoice(examData, 'region', (await this.settingsService.getExamStates()).map((s) => s.name));
     // Convert stringified numbers back
     const numFields = ['test_time_minutes', 'font_size_user_screen', 'font_size_test_screen', 'max_words_strokes', 'no_of_words_strokes'];
     numFields.forEach(field => {

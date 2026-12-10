@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
-// Allowed values for the student-facing exam extras.
+// Allowed values for the student-facing exam extras. EXAM_REGIONS is the built-in
+// state list; the admin can change it (see exam-states.ts).
 export const EXAM_REGIONS = ['Delhi', 'UP', 'MP', 'Rajasthan', 'Haryana', 'Bihar', 'Other State'] as const;
 export const CHAPTER_DIFFICULTIES = ['Easy', 'Moderate', 'Hard'] as const;
 

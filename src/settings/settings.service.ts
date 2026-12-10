@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { cleanExamStates, ExamState, parseExamStates } from '../common/exam-states';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppSetting, SETTING_DEFAULTS, SETTING_KEYS } from '../entities/app_setting.entity';
@@ -63,6 +64,45 @@ export class SettingsService implements OnModuleInit {
       [key, value],
     );
     return { key, value };
+  }
+
+  /** The states offered as exam regions. */
+  async getExamStates(): Promise<ExamState[]> {
+    return parseExamStates(await this.get(SETTING_KEYS.EXAM_STATES));
+  }
+
+  /**
+   * Saves the state list. Exams follow a renamed state; a state that exams still
+   * use cannot be removed.
+   */
+  async saveExamStates(raw: string): Promise<{ key: string; value: string }> {
+    const { states, origins } = cleanExamStates(raw);
+    const current = (await this.getExamStates()).map((s) => s.name);
+    const removed = current.filter((name) => !origins.includes(name));
+    const renames = states.map((s, i) => [origins[i], s.name]).filter(([from, to]) => from !== to && current.includes(from));
+    const value = JSON.stringify(states);
+    await this.settingsRepository.manager.transaction(async (tx) => {
+      if (removed.length) {
+        const used = await tx.query(`SELECT region, COUNT(*)::int AS n FROM exams WHERE region = ANY($1) GROUP BY region ORDER BY region`, [removed]);
+        if (used.length) {
+          const list = used.map((u) => `${u.region} (${u.n} exam${u.n === 1 ? '' : 's'})`).join(', ');
+          throw new ConflictException(`Still used by exams: ${list}. Change the Region of those exams first.`);
+        }
+      }
+      if (renames.length) {
+        // One statement, so swapping two names cannot mix their exams.
+        await tx.query(
+          `UPDATE exams SET region = m.new_name FROM unnest($1::text[], $2::text[]) AS m(old_name, new_name) WHERE exams.region = m.old_name`,
+          [renames.map((r) => r[0]), renames.map((r) => r[1])],
+        );
+      }
+      await tx.query(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, now())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+        [SETTING_KEYS.EXAM_STATES, value],
+      );
+    });
+    return { key: SETTING_KEYS.EXAM_STATES, value };
   }
 
   /**
