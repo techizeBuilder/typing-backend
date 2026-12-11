@@ -184,13 +184,20 @@ export function scoreResult({
   if (marks !== null) marks = round2(marks);
 
   // ── Qualification ─────────────────────────────────────────────────────────
-  const qualifyOn = p.qualify_on === 'GWPM' ? 'GWPM' : 'NWPM';
+  // Result Mode: NWPM/GWPM = speed + accuracy; NET/GROSS = speed only;
+  // RIGHT = only the correctly typed words per minute.
+  const qualifyOn = ['NWPM', 'GWPM', 'NET', 'GROSS', 'RIGHT'].includes(p.qualify_on) ? p.qualify_on : 'NWPM';
+  const grossBased = qualifyOn === 'GWPM' || qualifyOn === 'GROSS';
+  const needsAccuracy = !['NET', 'GROSS', 'RIGHT'].includes(qualifyOn);
+  const rightWpm = correctWords !== null && correctWords !== undefined ? round2((Number(correctWords) || 0) / minutes) : nwpm;
   const requiredSpeed = p.required_speed ?? 30;
   const requiredAccuracy = p.required_accuracy ?? 95;
-  const speed = speedUnit === 'KDPH' ? (qualifyOn === 'GWPM' ? grossKdph : netKdph) : (qualifyOn === 'GWPM' ? gwpm : nwpm);
+  const speed = qualifyOn === 'RIGHT'
+    ? (speedUnit === 'KDPH' ? Math.round(rightWpm * strokesPerWord * 60) : rightWpm)
+    : speedUnit === 'KDPH' ? (grossBased ? grossKdph : netKdph) : (grossBased ? gwpm : nwpm);
   const qualified = percentBased
     ? accuracy >= requiredAccuracy
-    : speed >= requiredSpeed && accuracy >= requiredAccuracy;
+    : speed >= requiredSpeed && (!needsAccuracy || accuracy >= requiredAccuracy);
 
   return {
     fullErrors: full, halfErrors: half, halfWeight, totalMistakes,

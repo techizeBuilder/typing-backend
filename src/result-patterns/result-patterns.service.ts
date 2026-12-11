@@ -30,7 +30,7 @@ export function cleanScoring(data: any, partial: boolean) {
     data.name = name;
   }
   oneOf(data, 'speed_count', ['Words', 'Strokes'], 'Speed Count');
-  oneOf(data, 'qualify_on', ['NWPM', 'GWPM'], 'Qualify on');
+  oneOf(data, 'qualify_on', ['NWPM', 'GWPM', 'NET', 'GROSS', 'RIGHT'], 'Qualify on');
   oneOf(data, 'penalty_type', ['Word', 'Stroke'], 'Penalty');
   oneOf(data, 'transposition_mistake', ['none', 'half', 'full'], 'Transposition');
   numberIn(data, 'penalty_value', 0, 100, 'How Much Penalty');

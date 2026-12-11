@@ -33,13 +33,14 @@ export function computeResultMetrics(r) {
     const gwpm = Number(r?.gwpm) || 0;
     const nwpm = Number(r?.nwpm) || 0;
     const accuracy = Number(r?.accuracy) || 0;
-    const speed = pattern?.qualify_on === 'GWPM' ? gwpm : nwpm;
+    const qo = pattern?.qualify_on;
+    const speed = qo === 'GWPM' || qo === 'GROSS' ? gwpm : nwpm;
     return {
       gwpm, nwpm, accuracy,
       fullErrors: Number(r?.full_errors) || 0,
       halfErrors: Number(r?.half_errors) || 0,
       penaltyWords: 0,
-      qualified: speed >= (pattern?.required_speed ?? 30) && accuracy >= (pattern?.required_accuracy ?? 95),
+      qualified: speed >= (pattern?.required_speed ?? 30) && (['NET', 'GROSS', 'RIGHT'].includes(qo) || accuracy >= (pattern?.required_accuracy ?? 95)),
       mistakePercent: null,
       percentBased: false,
     };

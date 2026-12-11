@@ -8,6 +8,9 @@ export enum SpeedCountType {
 export enum QualifyType {
   GWPM = 'GWPM',
   NWPM = 'NWPM',
+  NET = 'NET',
+  GROSS = 'GROSS',
+  RIGHT = 'RIGHT',
 }
 
 export enum PenaltyType {

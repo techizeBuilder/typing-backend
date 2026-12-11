@@ -92,7 +92,7 @@ export function cleanExamRules(d: any) {
       const enabled = r.enabled === true || r.enabled === 'true';
       const rule: any = { enabled, min: n('min', 0, 1000000, 'Minimum Words / Strokes', true), max: n('max', 0, 1000000, 'Maximum Words / Strokes', true) };
       if (rule.max > 0 && rule.min > 0 && rule.max <= rule.min) throw new BadRequestException(`${label}: Maximum Words / Strokes must be greater than Minimum.`);
-      if (!['NWPM', 'GWPM'].includes(r.qualify_on ?? 'NWPM')) throw new BadRequestException(`${label}: Result Mode is not valid.`);
+      if (!['NWPM', 'GWPM', 'NET', 'GROSS', 'RIGHT'].includes(r.qualify_on ?? 'NWPM')) throw new BadRequestException(`${label}: Result Mode is not valid.`);
       rule.qualify_on = r.qualify_on ?? 'NWPM';
       rule.required_speed = enabled ? n('required_speed', 0, 60000, 'Minimum Qualifying Speed') : Number(r.required_speed) || 0;
       rule.required_accuracy = enabled ? n('required_accuracy', 0, 100, 'Minimum Accuracy') : Number(r.required_accuracy) || 0;
