@@ -2,7 +2,7 @@ import { Controller, Get, Post, Put, Body, Param, Res, Request, UseGuards, UseIn
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
-import { extname } from 'path';
+import { extname, join, basename } from 'path';
 import * as fs from 'fs';
 import { SettingsService } from './settings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -20,6 +20,8 @@ const PLAN_SETTING_KEYS: string[] = [
   SETTING_KEYS.REFERRAL_DISCOUNT_PCT, SETTING_KEYS.REFERRAL_MIN_PAYOUT,
 ];
 
+const DESKTOP_DIR = join(process.cwd(), 'uploads', 'desktop');
+
 @Controller('settings')
 export class SettingsController {
   constructor(private readonly service: SettingsService) {}
@@ -32,15 +34,52 @@ export class SettingsController {
     return this.service.getAll();
   }
 
-  // Public: 302-redirect to the admin-configured external desktop download URL
-  // (e.g. a Google Drive link). Kept as a stable backend route so the link the
-  // landing page points at never changes even when the target URL does. Returns
-  // 404 until an admin configures the URL.
+  // Public: download the desktop installer an admin uploaded (Settings → Application
+  // Download Links). A stable backend route, so the landing-page link never changes
+  // when a new version is uploaded. An older external http(s) URL saved before
+  // uploads existed is still honoured with a redirect. 404 until one is set.
   @Get('desktop-app/download')
   async downloadDesktopApp(@Res() res: Response) {
     const url = await this.service.get(SETTING_KEYS.DESKTOP_APP_URL);
-    if (!url) throw new NotFoundException('No desktop application download link has been configured yet.');
-    return res.redirect(302, url);
+    if (!url) throw new NotFoundException('No desktop application has been uploaded yet.');
+    if (/^https?:\/\//i.test(url)) return res.redirect(302, url);
+    const file = join(DESKTOP_DIR, basename(url));
+    if (!fs.existsSync(file)) throw new NotFoundException('The desktop installer file is missing on the server.');
+    const version = await this.service.get(SETTING_KEYS.DESKTOP_APP_VERSION);
+    return res.download(file, `Typing-Exam-Setup${version ? `-${version}` : ''}.exe`);
+  }
+
+  // Admin uploads the Windows installer (.exe). Replaces the previous upload and
+  // records its version (typed, else read from the file name) and today's date;
+  // the app's "Update available" check compares against this version.
+  @Post('desktop-app/upload')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  @UseInterceptors(FileInterceptor('installer', {
+    storage: diskStorage({
+      destination: (req, file, cb) => { fs.mkdirSync(DESKTOP_DIR, { recursive: true }); cb(null, DESKTOP_DIR); },
+      filename: (req, file, cb) => cb(null, `typing-exam-setup-${Date.now()}.exe`),
+    }),
+    limits: { fileSize: 500 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      const ok = /\.exe$/i.test(file.originalname);
+      cb(ok ? null : new BadRequestException('Upload the Windows installer (.exe file).'), ok);
+    },
+  }))
+  async uploadDesktopApp(@UploadedFile() file: Express.Multer.File, @Body('version') typedVersion?: string) {
+    if (!file) throw new BadRequestException('No installer file was uploaded.');
+    const version = String(typedVersion || '').trim() || (/\d+\.\d+\.\d+/.exec(file.originalname)?.[0] ?? '');
+    if (!/^\d+(\.\d+){1,3}$/.test(version)) {
+      fs.unlink(file.path, () => undefined);
+      throw new BadRequestException('Enter the app version (like 1.4.0) — it could not be read from the file name.');
+    }
+    const previous = await this.service.get(SETTING_KEYS.DESKTOP_APP_URL);
+    const date = new Date().toISOString().slice(0, 10);
+    await this.service.set(SETTING_KEYS.DESKTOP_APP_URL, `/uploads/desktop/${file.filename}`);
+    await this.service.set(SETTING_KEYS.DESKTOP_APP_VERSION, version);
+    await this.service.set(SETTING_KEYS.DESKTOP_APP_RELEASE_DATE, date);
+    if (previous && previous.startsWith('/uploads/desktop/')) fs.unlink(join(DESKTOP_DIR, basename(previous)), () => undefined);
+    return { url: `/uploads/desktop/${file.filename}`, version, release_date: date, size: file.size };
   }
 
   // Public: 302-redirect to the admin-configured external mobile download URL.
