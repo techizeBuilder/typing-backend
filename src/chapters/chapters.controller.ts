@@ -12,6 +12,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
 import type { Response } from 'express';
 import { ChaptersService } from './chapters.service';
+import { AudioTimingService } from './audio-timing.service';
 import { Chapter, FontGroup } from '../entities/chapter.entity';
 import { JwtAuthGuard, MediaAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -45,7 +46,17 @@ const audioStorage = diskStorage({
 
 @Controller('chapters')
 export class ChaptersController {
-  constructor(private readonly chaptersService: ChaptersService) {}
+  constructor(
+    private readonly chaptersService: ChaptersService,
+    private readonly audioTiming: AudioTimingService,
+  ) {}
+
+  /** When each passage word is spoken in the audio (OpenAI Whisper, cached). */
+  @Get(':id/word-timings')
+  @UseGuards(JwtAuthGuard)
+  wordTimings(@Param('id') id: string) {
+    return this.audioTiming.timingsFor(id);
+  }
 
   // Passages are institute content: signed-in users only.
   @Get()
