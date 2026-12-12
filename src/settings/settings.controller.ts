@@ -4,6 +4,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname, join, basename } from 'path';
 import * as fs from 'fs';
+import { tmpdir } from 'os';
 import { SettingsService } from './settings.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard, hasModule } from '../auth/roles.guard';
@@ -21,6 +22,7 @@ const PLAN_SETTING_KEYS: string[] = [
 ];
 
 const DESKTOP_DIR = join(process.cwd(), 'uploads', 'desktop');
+const CHUNK_DIR = join(tmpdir(), 'typing-chunks');
 
 @Controller('settings')
 export class SettingsController {
@@ -80,6 +82,48 @@ export class SettingsController {
     await this.service.set(SETTING_KEYS.DESKTOP_APP_RELEASE_DATE, date);
     if (previous && previous.startsWith('/uploads/desktop/')) fs.unlink(join(DESKTOP_DIR, basename(previous)), () => undefined);
     return { url: `/uploads/desktop/${file.filename}`, version, release_date: date, size: file.size };
+  }
+
+  // Chunked installer upload: the browser sends the .exe in small parts (retrying
+  // each one), which avoids proxy/connection limits on one huge request. The last
+  // part assembles the file and hands it to uploadDesktopApp.
+  @Post('desktop-app/upload-chunk')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  @UseInterceptors(FileInterceptor('chunk', {
+    storage: diskStorage({
+      destination: (req, file, cb) => { fs.mkdirSync(CHUNK_DIR, { recursive: true }); cb(null, CHUNK_DIR); },
+    }),
+    limits: { fileSize: 5 * 1024 * 1024 },
+  }))
+  async uploadDesktopChunk(@UploadedFile() chunk: Express.Multer.File, @Body() body: any) {
+    const id = String(body.uploadId || '');
+    const index = Number(body.index);
+    const total = Number(body.total);
+    const name = String(body.name || '');
+    if (!chunk || !/^[a-z0-9]{8,40}$/.test(id) || !/\.exe$/i.test(name)
+      || !Number.isInteger(index) || !Number.isInteger(total) || index < 0 || index >= total || total > 600) {
+      if (chunk) fs.unlinkSync(chunk.path);
+      throw new BadRequestException('Invalid upload. Upload the Windows installer (.exe file).');
+    }
+    const part = (i: number) => join(CHUNK_DIR, `${id}.${i}`);
+    fs.renameSync(chunk.path, part(index));
+    if (index < total - 1) return { received: index };
+
+    for (let i = 0; i < total; i++) {
+      if (!fs.existsSync(part(i))) throw new BadRequestException('Some parts are missing. Please upload again.');
+    }
+    fs.mkdirSync(DESKTOP_DIR, { recursive: true });
+    const filename = `typing-exam-setup-${Date.now()}.exe`;
+    const out = join(DESKTOP_DIR, filename);
+    for (let i = 0; i < total; i++) {
+      fs.appendFileSync(out, fs.readFileSync(part(i)));
+      fs.unlinkSync(part(i));
+    }
+    return this.uploadDesktopApp(
+      { filename, path: out, originalname: name, size: fs.statSync(out).size } as Express.Multer.File,
+      body.version,
+    );
   }
 
   // Public: 302-redirect to the admin-configured external mobile download URL.
