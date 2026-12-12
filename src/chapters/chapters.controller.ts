@@ -1,18 +1,19 @@
 import { CHAPTER_DIFFICULTIES, normalizeChoice } from '../common/exam-extras';
 import {
   Controller, Get, Post, Put, Delete,
-  Body, Query, Param, Res, UseGuards,
+  Body, Query, Param, Req, Res, UseGuards,
   UploadedFile, UseInterceptors, BadRequestException, NotFoundException, StreamableFile,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { basename, extname, join } from 'path';
-import { createReadStream, existsSync, unlinkSync } from 'fs';
+import { createReadStream, existsSync, statSync, unlinkSync } from 'fs';
 import ffmpeg from 'fluent-ffmpeg';
 import { path as ffmpegPath } from '@ffmpeg-installer/ffmpeg';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { ChaptersService } from './chapters.service';
 import { AudioTimingService } from './audio-timing.service';
+import { TtsAudioService, TTS_VOICES } from './tts-audio.service';
 import { Chapter, FontGroup } from '../entities/chapter.entity';
 import { JwtAuthGuard, MediaAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -30,6 +31,49 @@ ffmpeg.setFfmpegPath(ffmpegPath);
 // Nest compiles src/ → dist/src/, so controller lives at dist/src/chapters/
 // Go up THREE levels to reach backend root, then into uploads/steno-audio/
 const STENO_AUDIO_DIR = join(__dirname, '..', '..', '..', 'uploads', 'steno-audio');
+
+// audio_source / tts_voice come from the admin form; tts_key is server-managed.
+function cleanAudioFields(d: any) {
+  if (!d) return;
+  delete d.tts_key;
+  if (d.audio_source !== undefined) {
+    if (d.audio_source !== 'file' && d.audio_source !== 'ai') throw new BadRequestException('Audio source must be file or ai.');
+  }
+  if (d.tts_voice !== undefined && d.tts_voice !== null && d.tts_voice !== '') {
+    if (!TTS_VOICES.includes(String(d.tts_voice))) throw new BadRequestException('Unknown AI voice.');
+  } else if (d.tts_voice === '') d.tts_voice = null;
+}
+
+/** ?wpm= for AI dictations: a whole number 20-300 in steps of 5 (bounds the cached files). */
+function parseWpm(v?: string): number | null {
+  if (v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 20 || n > 300 || n % 5 !== 0) throw new BadRequestException('wpm must be 20-300 in steps of 5.');
+  return n;
+}
+
+/**
+ * Stream an audio file honouring HTTP Range requests. Browsers need 206 partial
+ * responses to seek in audio they have not downloaded yet (e.g. jumping to the
+ * start of a chosen word range); without them playback restarts from 0.
+ */
+function audioFile(path: string, mime: string, req: Request, res: Response): StreamableFile {
+  const size = statSync(path).size;
+  res.set({ 'Content-Type': mime, 'Accept-Ranges': 'bytes' });
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
+  if (m && (m[1] || m[2]) && size > 0) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (start >= size || start > end) {
+      res.status(416).set({ 'Content-Range': `bytes */${size}` });
+      return new StreamableFile(Buffer.alloc(0));
+    }
+    start = Math.max(0, start); end = Math.max(start, end);
+    res.status(206).set({ 'Content-Range': `bytes ${start}-${end}/${size}` });
+    return new StreamableFile(createReadStream(path, { start, end }), { length: end - start + 1 });
+  }
+  return new StreamableFile(createReadStream(path), { length: size });
+}
 
 const audioStorage = diskStorage({
   destination: (_req, _file, cb) => {
@@ -49,13 +93,34 @@ export class ChaptersController {
   constructor(
     private readonly chaptersService: ChaptersService,
     private readonly audioTiming: AudioTimingService,
+    private readonly ttsAudio: TtsAudioService,
   ) {}
 
-  /** When each passage word is spoken in the audio (OpenAI Whisper, cached). */
+  /**
+   * When each passage word is spoken in the audio (OpenAI Whisper, cached).
+   * AI dictations: exact times from generation; ?wpm= gives them for that speed.
+   */
   @Get(':id/word-timings')
   @UseGuards(JwtAuthGuard)
-  wordTimings(@Param('id') id: string) {
+  async wordTimings(@Param('id') id: string, @Query('wpm') wpmQ?: string) {
+    const wpm = parseWpm(wpmQ);
+    if (wpm) {
+      const chapter = await this.chaptersService.findOne(id);
+      if (!chapter) throw new NotFoundException('Test not found');
+      const v = await this.ttsAudio.variant(chapter, wpm);
+      if (v) return v.timings;
+    }
     return this.audioTiming.timingsFor(id);
+  }
+
+  /** Generate the AI text-to-speech dictation (admin). Reused if text, speed and voice are unchanged. */
+  @Post(':id/ai-audio')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN, UserRole.SUBADMIN)
+  @RequirePermission('chapters')
+  generateAiAudio(@Param('id') id: string, @Body() body: { voice?: string }) {
+    if (body?.voice && !TTS_VOICES.includes(String(body.voice))) throw new BadRequestException('Unknown AI voice.');
+    return this.ttsAudio.generate(id, body?.voice);
   }
 
   // Passages are institute content: signed-in users only.
@@ -79,6 +144,7 @@ export class ChaptersController {
   @RequirePermission('chapters')
   async create(@Body() chapterData: Partial<Chapter>): Promise<Partial<Chapter>> {
     cleanChapterInfo(chapterData);
+    cleanAudioFields(chapterData);
     normalizeChoice(chapterData, 'difficulty', CHAPTER_DIFFICULTIES);
     const saved = await this.chaptersService.create(chapterData);
     // Don't echo the full passage back. Some production proxies/WAFs scan response
@@ -95,6 +161,7 @@ export class ChaptersController {
   @RequirePermission('chapters')
   update(@Param('id') id: string, @Body() chapterData: Partial<Chapter>): Promise<any> {
     cleanChapterInfo(chapterData);
+    cleanAudioFields(chapterData);
     normalizeChoice(chapterData, 'difficulty', CHAPTER_DIFFICULTIES);
     return this.chaptersService.update(id, chapterData);
   }
@@ -112,10 +179,19 @@ export class ChaptersController {
   @UseGuards(MediaAuthGuard)
   async streamAudio(
     @Param('id') id: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+    @Query('wpm') wpmQ?: string,
   ): Promise<StreamableFile> {
     const chapter = await this.chaptersService.findOne(id);
     if (!chapter?.audio_url) throw new NotFoundException('No audio for this chapter');
+
+    // AI dictation at another speed: built from the cached speech (no AI call).
+    const wpm = parseWpm(wpmQ);
+    const variant = wpm ? await this.ttsAudio.variant(chapter, wpm) : null;
+    if (variant) {
+      return audioFile(variant.path, 'audio/mpeg', req, res);
+    }
 
     // audio_url is stored as  /uploads/steno-audio/filename.mp3
     // __dirname (compiled) = .../backend/dist/src/chapters → go up 3 to backend root
@@ -128,8 +204,7 @@ export class ChaptersController {
 
     const ext = audioPath.split('.').pop()?.toLowerCase();
     const mime = ext === 'wav' ? 'audio/wav' : ext === 'ogg' ? 'audio/ogg' : 'audio/mpeg';
-    res.set({ 'Content-Type': mime, 'Accept-Ranges': 'bytes' });
-    return new StreamableFile(createReadStream(audioPath));
+    return audioFile(audioPath, mime, req, res);
   }
 
   /** Upload / replace steno audio for a chapter */
@@ -167,7 +242,7 @@ export class ChaptersController {
     }
 
     const audioUrl = `/uploads/steno-audio/${file.filename}`;
-    await this.chaptersService.update(id, { audio_url: audioUrl });
+    await this.chaptersService.update(id, { audio_url: audioUrl, audio_source: 'file', tts_key: null } as any);
     return { audio_url: audioUrl };
   }
 }

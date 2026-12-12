@@ -193,6 +193,10 @@ export class SchemaSyncService implements OnApplicationBootstrap {
       `ALTER TABLE "exams" ADD COLUMN IF NOT EXISTS "card_tags" varchar(300)`,
       `ALTER TABLE "exams" ADD COLUMN IF NOT EXISTS "is_pro_level" boolean NOT NULL DEFAULT false`,
       `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "volume" varchar(60)`,
+      // Steno audio source: uploaded file or AI text-to-speech
+      `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "audio_source" varchar(10) NOT NULL DEFAULT 'file'`,
+      `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "tts_voice" varchar(20)`,
+      `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "tts_key" varchar(64)`,
       // Exam form: criteria and limits per language, result components, test format, instructions
       `ALTER TABLE "exams" ADD COLUMN IF NOT EXISTS "language_rules" jsonb`,
       `ALTER TABLE "exams" ADD COLUMN IF NOT EXISTS "result_components" jsonb`,

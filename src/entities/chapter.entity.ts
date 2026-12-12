@@ -76,6 +76,20 @@ export class Chapter {
   @Column({ type: 'int', nullable: true })
   steno_speed: number;
 
+  // Steno only: where the dictation audio comes from. 'file' = admin upload,
+  // 'ai' = generated from content_text by AI text-to-speech at steno_speed.
+  @Column({ type: 'varchar', length: 10, default: 'file' })
+  audio_source: string;
+
+  // AI voice used when audio_source === 'ai'.
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  tts_voice: string | null;
+
+  // Fingerprint (text + speed + voice) of the AI audio in audio_url, so it is only
+  // regenerated when one of those changes. Server-managed.
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  tts_key: string | null;
+
   // Optional difficulty shown to students: Easy | Moderate | Hard
   @Column({ type: 'varchar', length: 20, nullable: true })
   difficulty: string | null;

@@ -4,6 +4,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { ChaptersController } from './chapters.controller';
 import { ChaptersService } from './chapters.service';
 import { AudioTimingService } from './audio-timing.service';
+import { TtsAudioService } from './tts-audio.service';
 import { Chapter } from '../entities/chapter.entity';
 import { Exam } from '../entities/exam.entity';
 
@@ -13,7 +14,7 @@ import { Exam } from '../entities/exam.entity';
     MulterModule.register({}),
   ],
   controllers: [ChaptersController],
-  providers: [ChaptersService, AudioTimingService],
+  providers: [ChaptersService, AudioTimingService, TtsAudioService],
   exports: [ChaptersService],
 })
 export class ChaptersModule {}

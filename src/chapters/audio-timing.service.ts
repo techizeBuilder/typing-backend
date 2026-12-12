@@ -17,9 +17,13 @@ export interface WordTimings {
   quality: 'aligned' | 'spread';
 }
 
-interface SpokenWord { word: string; start: number; end: number }
+export interface SpokenWord { word: string; start: number; end: number }
 
 const passageWords = (text: string) => String(text || '').trim().split(/\s+/).filter(Boolean);
+
+/** Cache key of a `<audio>.timings.json` file: changes with the passage or the audio file. */
+export const timingsCacheKey = (text: string, stat: { size: number; mtimeMs: number }) =>
+  createHash('sha1').update(`${text}|${stat.size}|${stat.mtimeMs}`).digest('hex');
 // Compare words ignoring case and punctuation (letters/digits/marks of any script).
 const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, '');
 
@@ -112,7 +116,7 @@ export class AudioTimingService {
     const words = passageWords(chapter.content_text);
     const stat = await fsp.stat(audioPath);
     // Cache key changes when the passage or the audio file changes.
-    const key = createHash('sha1').update(`${chapter.content_text}|${stat.size}|${stat.mtimeMs}`).digest('hex');
+    const key = timingsCacheKey(chapter.content_text, stat);
     const cachePath = `${audioPath}.timings.json`;
     try {
       const cached = JSON.parse(await fsp.readFile(cachePath, 'utf8'));
