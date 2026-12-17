@@ -154,20 +154,42 @@ export class PlansService {
     };
   }
 
-  async request(studentId: string, planId: string, note: unknown, referralCode?: unknown) {
+  // The UPI reference and amount a student reports after scanning the QR.
+  private async studentPayment(paid: { ref?: unknown; amount?: unknown } | undefined) {
+    const ref = String(paid?.ref ?? '').replace(/\s+/g, '').toUpperCase();
+    if (!ref) return null;
+    if (!/^[A-Z0-9-]{6,40}$/.test(ref)) throw new BadRequestException('Enter the UPI reference (UTR) number from your payment app.');
+    const amount = Number(paid?.amount);
+    if (!Number.isInteger(amount) || amount < 1 || amount > 1000000) throw new BadRequestException('Enter the amount you paid, in whole rupees.');
+    // One payment must not buy two plans.
+    const open = In(['Requested', 'Active']);
+    if (await this.subs.exist({ where: [{ student_ref: ref, status: open }, { payment_ref: ref, status: open }] })) {
+      throw new BadRequestException('This payment reference has already been submitted.');
+    }
+    return { student_ref: ref, student_amount: amount };
+  }
+
+  async request(studentId: string, planId: string, note: unknown, referralCode?: unknown, paid?: { ref?: unknown; amount?: unknown }) {
     const student = await this.users.findOne({ where: { id: studentId } });
     if (!student || student.role !== UserRole.STUDENT) throw new ForbiddenException('Only students can request a plan.');
     const plan = UUID.test(planId || '') ? await this.plans.findOne({ where: { id: planId, is_active: true } }) : null;
     if (!plan) throw new NotFoundException('Plan not found.');
     const pending = await this.subs.find({ where: { student_id: studentId, status: 'Requested' } });
-    if (pending.some((s) => s.plan_id === plan.id)) throw new BadRequestException('You have already requested this plan. The institute will activate it after payment.');
-    if (pending.length >= MAX_PENDING) throw new BadRequestException(`You can have at most ${MAX_PENDING} pending requests.`);
     const text = String(note ?? '').trim();
     if (text.length > 300) throw new BadRequestException('Note must be at most 300 characters.');
+    const payment = await this.studentPayment(paid);
+    const same = pending.find((s) => s.plan_id === plan.id);
+    if (same) {
+      // Requested earlier without paying: add the payment to that request.
+      if (!payment || same.student_ref) throw new BadRequestException('You have already requested this plan. The institute will activate it after payment.');
+      Object.assign(same, payment, { student_note: text || same.student_note });
+      return this.view(await this.subs.save(same));
+    }
+    if (pending.length >= MAX_PENDING) throw new BadRequestException(`You can have at most ${MAX_PENDING} pending requests.`);
     const ref = await this.referrals.discountForRequest(student, referralCode);
     const sub = await this.subs.save(this.subs.create({
       student_id: studentId, plan_id: plan.id, plan_name: plan.name, plan_price: plan.price,
-      duration_days: plan.duration_days, status: 'Requested', student_note: text || null,
+      duration_days: plan.duration_days, status: 'Requested', student_note: text || null, ...payment,
       referrer_id: ref.referrer_id, discount_pct: ref.discount_pct,
       discount_amount: Math.round((plan.price * ref.discount_pct) / 100),
     }));

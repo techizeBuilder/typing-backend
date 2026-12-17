@@ -187,6 +187,28 @@ export class SettingsController {
     return { url: `/uploads/settings/${file.filename}` };
   }
 
+  // Picture of the UPI QR code students pay to. Returns the URL; the page then
+  // saves it via PUT /settings/payment_qr_url. Full admins only, like that
+  // setting: it decides where the money goes.
+  @Post('payment-qr')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  @UseInterceptors(FileInterceptor('image', {
+    storage: diskStorage({
+      destination: (req, file, cb) => { fs.mkdirSync(SETTINGS_DIR, { recursive: true }); cb(null, SETTINGS_DIR); },
+      filename: (req, file, cb) => cb(null, `payment-qr-${Date.now()}-${Math.round(Math.random() * 1e9)}${extname(file.originalname).toLowerCase()}`),
+    }),
+    limits: { fileSize: 2 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      const ok = /^image\/(jpeg|png|webp)$/.test(file.mimetype) && /\.(jpe?g|png|webp)$/i.test(file.originalname);
+      cb(ok ? null : new BadRequestException('The QR code must be a JPG, PNG or WEBP image.'), ok);
+    },
+  }))
+  uploadPaymentQr(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('No QR code image was uploaded.');
+    return { url: `/uploads/settings/${file.filename}` };
+  }
+
   // Image of a home page banner. Returns the URL; the Home Banners page then
   // saves it in the list via PUT /settings/landing_banners.
   @Post('banner-image')
@@ -308,6 +330,9 @@ export class SettingsController {
     }
     if (key === SETTING_KEYS.SCREEN_LAYOUTS) {
       return this.service.set(key, sanitizeScreenLayouts(trimmed));
+    }
+    if (key === SETTING_KEYS.PAYMENT_QR_URL && trimmed && !/^\/uploads\/settings\/payment-qr-[\w-]+\.(jpe?g|png|webp)$/i.test(trimmed)) {
+      throw new BadRequestException('Upload the QR code picture.');
     }
     if (key === SETTING_KEYS.LANDING_BANNERS) {
       return this.saveBanners(trimmed);

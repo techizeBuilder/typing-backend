@@ -238,6 +238,8 @@ export class SchemaSyncService implements OnApplicationBootstrap {
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "referred_at" TIMESTAMP`,
       `CREATE UNIQUE INDEX IF NOT EXISTS "uq_users_referral_code" ON "users" ("referral_code") WHERE "referral_code" IS NOT NULL`,
       `CREATE INDEX IF NOT EXISTS "idx_users_referred_by" ON "users" ("referred_by")`,
+      `ALTER TABLE "plan_subscriptions" ADD COLUMN IF NOT EXISTS "student_ref" varchar(40)`,
+      `ALTER TABLE "plan_subscriptions" ADD COLUMN IF NOT EXISTS "student_amount" integer`,
       `ALTER TABLE "plan_subscriptions" ADD COLUMN IF NOT EXISTS "referrer_id" uuid`,
       `ALTER TABLE "plan_subscriptions" ADD COLUMN IF NOT EXISTS "discount_pct" integer NOT NULL DEFAULT 0`,
       `ALTER TABLE "plan_subscriptions" ADD COLUMN IF NOT EXISTS "discount_amount" integer NOT NULL DEFAULT 0`,

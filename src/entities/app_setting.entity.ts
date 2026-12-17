@@ -39,6 +39,8 @@ export const SETTING_KEYS = {
   SCREEN_LAYOUTS: 'screen_layouts',
   // States (with logos) for the exam region chips (JSON list); see common/exam-states.ts.
   EXAM_STATES: 'exam_states',
+  // Picture of the institute's UPI QR code, shown when a student buys a plan.
+  PAYMENT_QR_URL: 'payment_qr_url',
   // Home page banner slides (JSON list); see common/landing-banners.ts.
   LANDING_BANNERS: 'landing_banners',
   // How students pay for a plan (manual activation): shown on the Plan & Pricing page.
@@ -85,6 +87,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   [SETTING_KEYS.SCREEN_LAYOUTS]: '',
   [SETTING_KEYS.EXAM_STATES]: '',
   [SETTING_KEYS.LANDING_BANNERS]: '',
+  [SETTING_KEYS.PAYMENT_QR_URL]: '',
   [SETTING_KEYS.PLANS_CONTACT_PHONE]: '',
   [SETTING_KEYS.PLANS_CONTACT_WHATSAPP]: '',
   [SETTING_KEYS.PLANS_PAYMENT_NOTE]: '',

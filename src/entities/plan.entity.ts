@@ -91,6 +91,14 @@ export class PlanSubscription {
   @Column({ type: 'varchar', length: 300, nullable: true })
   admin_note: string | null;
 
+  // What the student says they paid (UPI reference and rupees). The admin checks
+  // it against the bank before activating; payment_ref / amount_paid are the verified values.
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  student_ref: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  student_amount: number | null;
+
   // Referral discount on a first plan (amount payable = plan_price - discount_amount).
   @Column({ type: 'uuid', nullable: true })
   referrer_id: string | null;
