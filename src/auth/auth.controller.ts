@@ -1,5 +1,6 @@
-import { Controller, Post, Body, UnauthorizedException, BadRequestException, HttpCode } from '@nestjs/common';
+import { Controller, Post, Body, UnauthorizedException, BadRequestException, HttpCode, Request, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
+import { JwtAuthGuard } from './jwt-auth.guard';
 import { ReferralsService } from '../referrals/referrals.service';
 
 @Controller('auth')
@@ -11,6 +12,14 @@ export class AuthController {
     const user = await this.authService.signup(userData);
     if (userData?.ref) await this.referrals.attributeOnSignup(user.id, userData.ref).catch(() => {});
     return user;
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(200)
+  async logout(@Request() req: any) {
+    await this.authService.releaseDevice(req.user.userId);
+    return { success: true };
   }
 
   @Post('login')

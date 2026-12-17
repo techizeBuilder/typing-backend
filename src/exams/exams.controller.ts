@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, UseGuards, Logger, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Request, UseGuards, Logger, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import * as fs from 'fs';
 import { join } from 'path';
 import { normalizeChoice } from '../common/exam-extras';
@@ -9,7 +9,9 @@ import { extname } from 'path';
 import { SettingsService } from '../settings/settings.service';
 import { ExamsService } from './exams.service';
 import { Exam } from '../entities/exam.entity';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { JwtAuthGuard, OptionalJwtAuthGuard } from '../auth/jwt-auth.guard';
+import { UsersService } from '../users/users.service';
+import { examsForCourses } from '../common/student-courses';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles, RequirePermission } from '../auth/roles.decorator';
 import { UserRole } from '../entities/user.entity';
@@ -23,11 +25,17 @@ export class ExamsController {
     private readonly examsService: ExamsService,
     private readonly configService: ConfigService,
     private readonly settingsService: SettingsService,
+    private readonly usersService: UsersService,
   ) {}
 
+  // Students get only the exams of their own courses; staff get everything.
   @Get()
-  findAll(): Promise<Exam[]> {
-    return this.examsService.findAll();
+  @UseGuards(OptionalJwtAuthGuard)
+  async findAll(@Request() req: any): Promise<Exam[]> {
+    const exams = await this.examsService.findAll();
+    if (req.user?.role !== UserRole.STUDENT) return exams;
+    const student = await this.usersService.findById(req.user.userId);
+    return examsForCourses(exams, student?.category);
   }
 
   @Post()

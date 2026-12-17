@@ -1,9 +1,11 @@
 import { ConflictException, Injectable, OnModuleInit, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { User, UserStatus } from '../entities/user.entity';
+import { User, UserRole, UserStatus } from '../entities/user.entity';
 import * as bcrypt from 'bcrypt';
 import { validityEnded } from '../common/zoned-time';
+
+const NEW_STUDENT_TESTS_LIMIT = 5;
 
 @Injectable()
 export class UsersService implements OnModuleInit {
@@ -75,6 +77,11 @@ export class UsersService implements OnModuleInit {
   async create(userData: Partial<User>): Promise<User> {
     try {
       const user = this.usersRepository.create(userData);
+      // New students start with 5 pre-load and 5 steno tests unless a number is given.
+      if (!user.role || user.role === UserRole.STUDENT) {
+        user.preload_tests_limit ??= NEW_STUDENT_TESTS_LIMIT;
+        user.steno_tests_limit ??= NEW_STUDENT_TESTS_LIMIT;
+      }
       return await this.usersRepository.save(user);
     } catch (err) {
       // Surface a meaningful message instead of a raw 500 so the admin UI can

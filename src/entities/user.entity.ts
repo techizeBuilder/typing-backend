@@ -86,7 +86,7 @@ export class User {
   login_timezone: string | null;
 
   // 'Multiple' (default) or 'Single'. A Single-device student is locked to the
-  // first device they log in on until an admin resets it.
+  // device they are logged in on until they log out or an admin resets it.
   @Column({ type: 'varchar', length: 10, default: 'Multiple' })
   login_type: string;
 

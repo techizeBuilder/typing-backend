@@ -46,8 +46,8 @@ export class AuthService {
     return validityEnded(user.validity_end);
   }
 
-  // Single-device students: the first device that logs in is recorded; any other
-  // device is refused until an admin resets it. Apps that do not send a device id
+  // Single-device students: the device that logs in is recorded; any other device
+  // is refused until the student logs out there, or an admin resets it. Apps that do not send a device id
   // (older versions) cannot be checked, so they are refused for these students.
   async checkDevice(user: any, deviceId: unknown, deviceInfo: unknown): Promise<string | null> {
     if (user.role !== 'Student' || user.login_type !== 'Single') return null;
@@ -61,6 +61,14 @@ export class AuthService {
       await this.usersService.update(user.id, { device_id: id, device_info: info, device_bound_at: new Date() });
     }
     return id;
+  }
+
+  // Logout frees the registration so the student can log in on another device.
+  // Only the registered device can get here: JwtStrategy rejects any other.
+  async releaseDevice(userId: string): Promise<void> {
+    const user = await this.usersService.findById(userId);
+    if (user?.role !== 'Student' || !user.device_id) return;
+    await this.usersService.update(user.id, { device_id: null, device_info: null, device_bound_at: null });
   }
 
   async login(user: any, deviceId: string | null = null) {
