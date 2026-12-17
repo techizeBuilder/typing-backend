@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, OnModuleInit, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleInit, InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, UserRole, UserStatus } from '../entities/user.entity';
@@ -6,9 +6,12 @@ import * as bcrypt from 'bcrypt';
 import { validityEnded } from '../common/zoned-time';
 
 const NEW_STUDENT_TESTS_LIMIT = 5;
+const ROLL_PREFIX = 'BJOL';
 
 @Injectable()
 export class UsersService implements OnModuleInit {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     @InjectRepository(User)
     private usersRepository: Repository<User>,
@@ -29,6 +32,32 @@ export class UsersService implements OnModuleInit {
       } catch {
         // Already varchar, lock timeout, or migration already applied — safe to ignore.
       }
+      // Students from before automatic roll numbers get theirs, oldest first.
+      await this.assignRollNumbers().catch((err) => this.logger.warn(`Could not assign roll numbers: ${err?.message || err}`));
+    });
+  }
+
+  /**
+   * Gives the next BJOL numbers to students who have no roll number (all of
+   * them, or just one). A number an admin typed is never changed.
+   */
+  async assignRollNumbers(onlyId?: string): Promise<string[]> {
+    return this.usersRepository.manager.transaction(async (tx) => {
+      // Two sign-ups at the same moment must not get the same number.
+      await tx.query(`SELECT pg_advisory_xact_lock(hashtext('student_roll_no'))`);
+      const rows = await tx.query(
+        `SELECT id FROM users WHERE role = 'Student' AND COALESCE(btrim(roll_no), '') = ''${onlyId ? ' AND id = $1' : ''} ORDER BY created_at, id`,
+        onlyId ? [onlyId] : [],
+      );
+      if (!rows.length) return [];
+      const [{ last }] = await tx.query(`SELECT COALESCE(MAX(substring(upper(roll_no) from '^${ROLL_PREFIX}([0-9]{1,9})$')::int), 0) AS last FROM users`);
+      const given: string[] = [];
+      for (const [i, row] of rows.entries()) {
+        const roll = `${ROLL_PREFIX}${Number(last) + i + 1}`;
+        await tx.query(`UPDATE users SET roll_no = $1 WHERE id = $2`, [roll, row.id]);
+        given.push(roll);
+      }
+      return given;
     });
   }
 
@@ -81,8 +110,19 @@ export class UsersService implements OnModuleInit {
       if (!user.role || user.role === UserRole.STUDENT) {
         user.preload_tests_limit ??= NEW_STUDENT_TESTS_LIMIT;
         user.steno_tests_limit ??= NEW_STUDENT_TESTS_LIMIT;
+        // One device unless an admin allows several.
+        user.login_type ||= 'Single';
       }
-      return await this.usersRepository.save(user);
+      const saved = await this.usersRepository.save(user);
+      if (saved.role === UserRole.STUDENT && !saved.roll_no?.trim()) {
+        // A numbering problem must not lose the sign-up; startup assigns it later.
+        try {
+          [saved.roll_no] = await this.assignRollNumbers(saved.id);
+        } catch (err: any) {
+          this.logger.warn(`Could not assign a roll number: ${err?.message || err}`);
+        }
+      }
+      return saved;
     } catch (err) {
       // Surface a meaningful message instead of a raw 500 so the admin UI can
       // explain *why* (e.g. duplicate phone/user_id, missing required field).

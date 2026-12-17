@@ -93,6 +93,9 @@ export class SchemaSyncService implements OnApplicationBootstrap {
         "updated_at" TIMESTAMP NOT NULL DEFAULT now()
       )`,
       `CREATE INDEX IF NOT EXISTS "idx_reviews_status" ON "reviews" ("status")`,
+      // Reviews staff add themselves (e.g. Google reviews) have a name, not a student
+      `ALTER TABLE "reviews" ALTER COLUMN "student_id" DROP NOT NULL`,
+      `ALTER TABLE "reviews" ADD COLUMN IF NOT EXISTS "author_name" varchar(80)`,
       // Student favourites and folders ("My Dictations")
       `CREATE TABLE IF NOT EXISTS "student_favourites" (
         "id" uuid PRIMARY KEY DEFAULT uuid_generate_v4(),

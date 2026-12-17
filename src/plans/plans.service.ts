@@ -5,6 +5,7 @@ import { Plan, PlanSubscription, PLAN_CATEGORIES } from '../entities/plan.entity
 import { User, UserRole } from '../entities/user.entity';
 import { ReferralsService } from '../referrals/referrals.service';
 import { addDays, zonedDate } from '../common/zoned-time';
+import { coursesAfterPurchase } from '../common/student-courses';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PENDING = 3;
@@ -236,6 +237,7 @@ export class PlansService {
       const starts = currentEnd && currentEnd >= t ? addDays(currentEnd, 1) : t;
       const ends = addDays(starts, sub.duration_days - 1);
       const userPatch: Partial<User> = { validity_end: ends as any };
+      if (plan?.category) userPatch.category = coursesAfterPurchase(student.category, plan.category, !!currentEnd && currentEnd < t);
       if (!student.validity_start || !currentEnd || currentEnd < t) userPatch.validity_start = starts as any;
       if (plan?.preload_tests_limit != null) userPatch.preload_tests_limit = plan.preload_tests_limit;
       if (plan?.steno_tests_limit != null) userPatch.steno_tests_limit = plan.steno_tests_limit;

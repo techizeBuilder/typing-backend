@@ -40,7 +40,7 @@ export class ReviewsService {
     const names = await this.studentNames(rows);
     return rows.map((r) => ({
       id: r.id,
-      name: names.get(r.student_id)?.name || 'Student',
+      name: r.author_name || names.get(r.student_id as string)?.name || 'Student',
       designation: r.designation,
       exam: r.exam,
       rating: r.rating,
@@ -87,11 +87,24 @@ export class ReviewsService {
     return this.reviews.save(review);
   }
 
+  // A real review received elsewhere (e.g. on Google), typed in by staff.
+  async addByStaff(user: RequestUser, body: { name?: string; rating?: string | number; message?: string; designation?: string }) {
+    await this.assertStaff(user);
+    const name = String(body.name || '').trim();
+    const message = String(body.message || '').trim();
+    const rating = Number(body.rating);
+    if (!name || name.length > 80) throw new BadRequestException('Enter the reviewer name (at most 80 characters).');
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new BadRequestException('Please choose a rating from 1 to 5 stars.');
+    if (!message || message.length > MAX_LENGTH) throw new BadRequestException(`Enter the review text (at most ${MAX_LENGTH} characters).`);
+    const designation = String(body.designation || '').trim().slice(0, 150) || null;
+    return this.reviews.save(this.reviews.create({ student_id: null, author_name: name, rating, exam: '', designation, message, status: 'Approved' }));
+  }
+
   async listAll(user: RequestUser) {
     await this.assertStaff(user);
     const rows = await this.reviews.find({ order: { updated_at: 'DESC' } });
     const students = await this.studentNames(rows);
-    return rows.map((r) => ({ ...r, student: students.get(r.student_id) || null }));
+    return rows.map((r) => ({ ...r, student: (r.author_name ? { name: r.author_name } : students.get(r.student_id as string) || null) }));
   }
 
   async setStatus(user: RequestUser, id: string, status: string) {
@@ -115,7 +128,7 @@ export class ReviewsService {
   private async studentNames(rows: Review[]) {
     if (rows.length === 0) return new Map<string, Pick<User, 'id' | 'name' | 'user_id' | 'phone'>>();
     const students = await this.users.find({
-      where: { id: In([...new Set(rows.map((r) => r.student_id))]) },
+      where: { id: In([...new Set(rows.map((r) => r.student_id).filter(Boolean) as string[])]) },
       select: ['id', 'name', 'user_id', 'phone'],
     });
     return new Map(students.map((s) => [s.id, s]));

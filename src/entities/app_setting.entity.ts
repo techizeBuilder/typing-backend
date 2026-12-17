@@ -39,6 +39,8 @@ export const SETTING_KEYS = {
   SCREEN_LAYOUTS: 'screen_layouts',
   // States (with logos) for the exam region chips (JSON list); see common/exam-states.ts.
   EXAM_STATES: 'exam_states',
+  // Home page banner slides (JSON list); see common/landing-banners.ts.
+  LANDING_BANNERS: 'landing_banners',
   // How students pay for a plan (manual activation): shown on the Plan & Pricing page.
   PLANS_CONTACT_PHONE: 'plans_contact_phone',
   PLANS_CONTACT_WHATSAPP: 'plans_contact_whatsapp',
@@ -82,6 +84,7 @@ export const SETTING_DEFAULTS: Record<string, string> = {
   [SETTING_KEYS.SCREEN_LAYOUT]: '',
   [SETTING_KEYS.SCREEN_LAYOUTS]: '',
   [SETTING_KEYS.EXAM_STATES]: '',
+  [SETTING_KEYS.LANDING_BANNERS]: '',
   [SETTING_KEYS.PLANS_CONTACT_PHONE]: '',
   [SETTING_KEYS.PLANS_CONTACT_WHATSAPP]: '',
   [SETTING_KEYS.PLANS_PAYMENT_NOTE]: '',

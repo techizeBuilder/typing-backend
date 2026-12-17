@@ -59,6 +59,13 @@ export class ReviewsController {
     return this.reviews.listAll(req.user);
   }
 
+  // Staff: add a review received elsewhere (e.g. on Google)
+  @Post()
+  @UseGuards(JwtAuthGuard)
+  add(@Request() req, @Body() body: any) {
+    return this.reviews.addByStaff(req.user, body || {});
+  }
+
   // Staff: approve / reject
   @Patch(':id')
   @UseGuards(JwtAuthGuard)

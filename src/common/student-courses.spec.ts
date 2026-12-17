@@ -1,4 +1,4 @@
-import { examsForCourses } from './student-courses';
+import { coursesAfterPurchase, examsForCourses } from './student-courses';
 
 const exams: any[] = [
   { id: 'en', font_groups: ['English Typing'] },
@@ -7,6 +7,21 @@ const exams: any[] = [
   { id: 'any', font_groups: null, font_group: null },
 ];
 const ids = (category: string | null) => examsForCourses(exams, category).map((e) => e.id);
+
+describe('coursesAfterPurchase', () => {
+  it('gives a new sign-up the courses of the plan', () => {
+    expect(coursesAfterPurchase(null, 'english_steno', false)).toBe('Steno English');
+    expect(coursesAfterPurchase('', 'typing,hindi_steno', false)).toBe('Typing English, Typing Hindi, Steno Hindi');
+    expect(coursesAfterPurchase(null, 'all', false).split(', ')).toHaveLength(4);
+  });
+  it('adds to running courses but replaces expired ones', () => {
+    expect(coursesAfterPurchase('Typing English', 'english_steno', false)).toBe('Typing English, Steno English');
+    expect(coursesAfterPurchase('Typing English', 'english_steno', true)).toBe('Steno English');
+  });
+  it('leaves the courses alone when the plan is gone', () => {
+    expect(coursesAfterPurchase('Typing Hindi', undefined, false)).toBe('Typing Hindi');
+  });
+});
 
 describe('examsForCourses', () => {
   it('lists only the exams of the student courses', () => {

@@ -12,6 +12,7 @@ import { Roles, RequirePermission } from '../auth/roles.decorator';
 import { UserRole } from '../entities/user.entity';
 import { SETTING_KEYS } from '../entities/app_setting.entity';
 import { sanitizeScreenLayout, sanitizeScreenLayouts } from '../common/screen-layout';
+import { bannerFiles, cleanLandingBanners } from '../common/landing-banners';
 
 // Settings are Admin-only, except the payment and Refer & Earn settings on the
 // Subscription & Plan page, which Sub-Admins with that module may change.
@@ -23,6 +24,7 @@ const PLAN_SETTING_KEYS: string[] = [
 
 const DESKTOP_DIR = join(process.cwd(), 'uploads', 'desktop');
 const CHUNK_DIR = join(tmpdir(), 'typing-chunks');
+const SETTINGS_DIR = join(process.cwd(), 'uploads', 'settings');
 
 @Controller('settings')
 export class SettingsController {
@@ -185,6 +187,37 @@ export class SettingsController {
     return { url: `/uploads/settings/${file.filename}` };
   }
 
+  // Image of a home page banner. Returns the URL; the Home Banners page then
+  // saves it in the list via PUT /settings/landing_banners.
+  @Post('banner-image')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN)
+  @UseInterceptors(FileInterceptor('image', {
+    storage: diskStorage({
+      destination: (req, file, cb) => { fs.mkdirSync(SETTINGS_DIR, { recursive: true }); cb(null, SETTINGS_DIR); },
+      filename: (req, file, cb) => cb(null, `banner-${Date.now()}-${Math.round(Math.random() * 1e9)}${extname(file.originalname).toLowerCase()}`),
+    }),
+    limits: { fileSize: 2 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      const ok = /^image\/(jpeg|png|webp)$/.test(file.mimetype) && /\.(jpe?g|png|webp)$/i.test(file.originalname);
+      cb(ok ? null : new BadRequestException('Banner must be a JPG, PNG or WEBP image.'), ok);
+    },
+  }))
+  uploadBannerImage(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('No banner image was uploaded.');
+    return { url: `/uploads/settings/${file.filename}` };
+  }
+
+  // Saves the slides, then deletes uploaded images no slide uses any more.
+  private async saveBanners(raw: string) {
+    const value = cleanLandingBanners(raw);
+    const before = bannerFiles(await this.service.get(SETTING_KEYS.LANDING_BANNERS));
+    const saved = await this.service.set(SETTING_KEYS.LANDING_BANNERS, value);
+    const kept = bannerFiles(value);
+    for (const name of before) if (!kept.has(name)) fs.unlink(join(SETTINGS_DIR, name), () => undefined);
+    return saved;
+  }
+
   @Get(':key')
   async getOne(@Param('key') key: string) {
     return { key, value: await this.service.get(key) };
@@ -275,6 +308,9 @@ export class SettingsController {
     }
     if (key === SETTING_KEYS.SCREEN_LAYOUTS) {
       return this.service.set(key, sanitizeScreenLayouts(trimmed));
+    }
+    if (key === SETTING_KEYS.LANDING_BANNERS) {
+      return this.saveBanners(trimmed);
     }
     // States for the exam region chips: validated, and exams follow renames.
     if (key === SETTING_KEYS.EXAM_STATES) {

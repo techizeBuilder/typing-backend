@@ -8,6 +8,25 @@ const COURSE_FONT_GROUPS: Record<string, string[]> = {
   'Steno Hindi': ['Steno Hindi'],
 };
 
+// The courses each plan category sells.
+const PLAN_COURSES: Record<string, string[]> = {
+  typing: ['Typing English', 'Typing Hindi'],
+  english_steno: ['Steno English'],
+  hindi_steno: ['Steno Hindi'],
+  all: Object.keys(COURSE_FONT_GROUPS),
+};
+
+/**
+ * The student's Course / Type after a plan is activated: the plan's courses,
+ * plus the ones they already have unless their validity has run out.
+ */
+export function coursesAfterPurchase(current: string | null | undefined, planCategory: string | null | undefined, expired: boolean): string {
+  const bought = String(planCategory || '').split(',').flatMap((c) => PLAN_COURSES[c.trim()] || []);
+  if (!bought.length) return String(current || '');
+  const kept = expired ? [] : String(current || '').split(',').map((c) => c.trim());
+  return Object.keys(COURSE_FONT_GROUPS).filter((c) => bought.includes(c) || kept.includes(c)).join(', ');
+}
+
 /**
  * The exams a student with these courses may see. A mixed exam is trimmed to the
  * student's own font groups, so it is not listed under a course they do not have.
