@@ -61,6 +61,11 @@ export class UsersService implements OnModuleInit {
     });
   }
 
+  /** Ends every login of the user and forgets their registered device. */
+  async logoutEverywhere(id: string): Promise<void> {
+    await this.usersRepository.update(id, { session_version: () => 'session_version + 1', device_id: null, device_info: null, device_bound_at: null });
+  }
+
   private applyDynamicStatus(user: User | null): User | null {
     if (!user) return user;
     if (user.status === UserStatus.ACTIVE && validityEnded(user.validity_end)) {

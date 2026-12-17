@@ -23,6 +23,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (user.role === 'Student' ? user.status !== 'Active' : user.status === 'Inactive') {
       throw new UnauthorizedException('Your account is inactive. Please contact the administrator.');
     }
+    // Signed out from all devices since this token was issued.
+    if ((payload.sv || 0) !== (user.session_version || 0)) {
+      throw new UnauthorizedException();
+    }
     // Single-device students: a session from any device other than the
     // registered one ends (e.g. after an admin reset and a login elsewhere).
     if (user.role === 'Student' && user.login_type === 'Single' && user.device_id && payload.did !== user.device_id) {

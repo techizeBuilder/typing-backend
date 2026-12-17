@@ -99,6 +99,10 @@ export class User {
   @Column({ type: 'timestamp', nullable: true })
   device_bound_at: Date | null;
 
+  // Raised by "Log out from all devices": login tokens carrying an older number stop working.
+  @Column({ type: 'int', default: 0 })
+  session_version: number;
+
   @Column({ nullable: true })
   profile_image: string;
 

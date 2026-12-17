@@ -170,6 +170,18 @@ export class UsersController {
     return { ok: true };
   }
 
+  // "Log out from all devices": for a student who cannot get in because they are
+  // still logged in, or registered, somewhere else.
+  @Post(':id/logout-all')
+  @Roles(UserRole.ADMIN, UserRole.SUPERADMIN, UserRole.SUBADMIN)
+  async logoutAll(@Request() req, @Param('id') id: string): Promise<any> {
+    const target = await this.usersService.findById(id);
+    if (!target) throw new NotFoundException('User not found');
+    assertCanManage(req.user, target, {});
+    await this.usersService.logoutEverywhere(id);
+    return { ok: true };
+  }
+
   @Delete(':id')
   @Roles(UserRole.ADMIN, UserRole.SUPERADMIN, UserRole.SUBADMIN)
   async remove(@Request() req, @Param('id') id: string): Promise<any> {

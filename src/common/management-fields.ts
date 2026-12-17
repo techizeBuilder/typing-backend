@@ -33,7 +33,7 @@ export function cleanStudentExtras(d: any) {
   pattern(d, 'guardian_phone', /^\+?\d{10,13}$/, 'Guardian mobile must be 10 digits.');
   // Login control. The bound device is never set through this route: it is
   // recorded at login and cleared with POST /users/:id/reset-device.
-  delete d.device_id; delete d.device_info; delete d.device_bound_at;
+  delete d.device_id; delete d.device_info; delete d.device_bound_at; delete d.session_version;
   if (d.login_type !== undefined) {
     if (d.login_type === null || d.login_type === '') d.login_type = 'Multiple';
     if (!['Single', 'Multiple'].includes(d.login_type)) throw new BadRequestException('Login type must be Single or Multiple.');

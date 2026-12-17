@@ -74,6 +74,7 @@ export class AuthService {
   async login(user: any, deviceId: string | null = null) {
     const payload = {
       did: deviceId || undefined,
+      sv: user.session_version || undefined,
       username: user.user_id,
       sub: user.id,
       role: user.role,
