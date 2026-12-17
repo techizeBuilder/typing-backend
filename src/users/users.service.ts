@@ -103,6 +103,11 @@ export class UsersService implements OnModuleInit {
     return user;
   }
 
+  // As stored: findById reports a student whose validity has ended as Inactive.
+  findByIdRaw(id: string): Promise<User | null> {
+    return this.usersRepository.findOneBy({ id });
+  }
+
   async findById(id: string): Promise<User | null> {
     const user = await this.usersRepository.findOneBy({ id });
     return this.applyDynamicStatus(user);
