@@ -27,6 +27,8 @@ export class SchemaSyncService implements OnApplicationBootstrap {
       `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "steno_speed" integer`,
       // Total word count for a dictation/passage (auto-calculated, editable)
       `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "word_count" integer`,
+      // Formatted passage (HTML) for Formatting Tests
+      `ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "content_html" text`,
       // Per-result mode (e.g. "Steno English") so the student "My Results" page
       // can separate Typing vs Steno reports. Backfilled from the chapter's
       // font_group for legacy rows that pre-date this column.

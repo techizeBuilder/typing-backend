@@ -108,8 +108,41 @@ export function cleanExamRules(d: any) {
   text(d, 'instructions_text', 20000, 'Instructions');
 }
 
+// Formatted passage of a Formatting Test. Only plain formatting tags and a short
+// list of style properties survive, so stored HTML can never carry a script.
+const FORMAT_TAGS = new Set(['p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'sub', 'sup', 'span', 'div', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'blockquote', 'table', 'tbody', 'tr', 'td', 'th']);
+const FORMAT_STYLES = new Set(['font-weight', 'font-style', 'text-decoration', 'text-align', 'color', 'background-color', 'font-size', 'font-family', 'text-indent', 'margin-left', 'vertical-align']);
+export function sanitizeFormatHtml(html: string): string {
+  return html
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|iframe|object|embed|svg|math)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (_m, close, tag, attrs) => {
+      const t = String(tag).toLowerCase();
+      if (!FORMAT_TAGS.has(t)) return '';
+      if (close) return `</${t}>`;
+      const m = /\sstyle\s*=\s*("([^"]*)"|'([^']*)')/i.exec(attrs);
+      const style = (m ? (m[2] ?? m[3]) : '')
+        .split(';')
+        .map((decl) => decl.trim())
+        .filter((decl) => {
+          const i = decl.indexOf(':');
+          if (i < 1) return false;
+          const prop = decl.slice(0, i).trim().toLowerCase();
+          const val = decl.slice(i + 1).toLowerCase();
+          return FORMAT_STYLES.has(prop) && !/url\(|expression|javascript|[<>]|@import/.test(val);
+        })
+        .join(';');
+      return `<${t}${style ? ` style="${style.replace(/"/g, "'")}"` : ''}>`;
+    })
+    .replace(/<\/(br)>/gi, '');
+}
+
 export function cleanChapterInfo(d: any) {
   if (!d) return;
+  if (d.content_html !== undefined && d.content_html !== null) {
+    if (typeof d.content_html !== 'string' || d.content_html.length > 2_000_000) throw new BadRequestException('Formatted content is invalid or too large.');
+    d.content_html = d.content_html.trim() ? sanitizeFormatHtml(d.content_html) : null;
+  }
   text(d, 'name', 150, 'Test title');
   text(d, 'description', 500, 'Description');
   text(d, 'volume', 60, 'Volume');

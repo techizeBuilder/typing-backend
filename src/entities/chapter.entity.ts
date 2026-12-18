@@ -59,6 +59,11 @@ export class Chapter {
   @Column({ type: 'text' })
   content_text: string;
 
+  // Formatted copy of the passage (bold / italic / underline / alignment / colour…)
+  // for Formatting Tests. content_text stays the plain text used for word matching.
+  @Column({ type: 'text', nullable: true })
+  content_html: string | null;
+
   // Total number of words in the dictation/passage. Auto-calculated from
   // content_text in the admin form, but can be overridden manually. Shown to
   // students on the Steno dictation cards. Null for legacy chapters (the UI

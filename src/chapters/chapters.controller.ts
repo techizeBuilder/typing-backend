@@ -151,7 +151,7 @@ export class ChaptersController {
     // bodies and block large non-ASCII payloads (e.g. Hindi Mangal text) with a 403
     // AFTER the row is already saved — the admin then sees a bogus error. The
     // frontend only needs the id + metadata of the created chapter.
-    const { content_text, ...slim } = saved;
+    const { content_text, content_html, ...slim } = saved;
     return slim;
   }
 
