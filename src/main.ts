@@ -34,7 +34,8 @@ async function bootstrap() {
     'http://localhost:5173',
     'http://localhost:4173',
     'https://balajityping.in',
-    'https://balajityping.in',
+    'https://www.balajityping.in',
+    'https://new.balajityping.in',
   ];
   app.enableCors({
     // Function form so we can also allow the packaged Electron desktop app.
