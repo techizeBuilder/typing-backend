@@ -86,7 +86,8 @@ export class User {
   login_timezone: string | null;
 
   // 'Multiple' (default) or 'Single'. A Single-device student is locked to the
-  // device they are logged in on until they log out or an admin resets it.
+  // device they are logged in on until they log out, stop using it for a while
+  // (auth/device-lock.ts) or an admin resets it.
   @Column({ type: 'varchar', length: 10, default: 'Multiple' })
   login_type: string;
 
@@ -98,6 +99,11 @@ export class User {
 
   @Column({ type: 'timestamp', nullable: true })
   device_bound_at: Date | null;
+
+  // Last request from the registered device; once it is idle long enough
+  // (auth/device-lock.ts) another device may log in and take over.
+  @Column({ type: 'timestamp', nullable: true })
+  device_last_seen: Date | null;
 
   // Raised by "Log out from all devices": login tokens carrying an older number stop working.
   @Column({ type: 'int', default: 0 })

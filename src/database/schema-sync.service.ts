@@ -300,6 +300,7 @@ export class SchemaSyncService implements OnApplicationBootstrap {
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "session_version" integer NOT NULL DEFAULT 0`,
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "device_info" varchar(150)`,
       `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "device_bound_at" TIMESTAMP`,
+      `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "device_last_seen" TIMESTAMP`,
       // Plans may belong to several categories ("typing,english_steno")
       `ALTER TABLE "plans" ALTER COLUMN "category" TYPE varchar(80)`,
       `CREATE TABLE IF NOT EXISTS "student_folder_items" (

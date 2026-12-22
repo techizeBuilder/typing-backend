@@ -153,7 +153,7 @@ export class UsersController {
     cleanStudentExtras(userData);
     // Switching a student to Single Device starts fresh: the next login binds the device.
     if (userData.login_type === 'Single' && target.login_type !== 'Single') {
-      Object.assign(userData, { device_id: null, device_info: null, device_bound_at: null });
+      Object.assign(userData, { device_id: null, device_info: null, device_bound_at: null, device_last_seen: null });
     }
     return this.usersService.update(id, userData);
   }
@@ -166,7 +166,7 @@ export class UsersController {
     const target = await this.usersService.findById(id);
     if (!target) throw new NotFoundException('User not found');
     assertCanManage(req.user, target, {});
-    await this.usersService.update(id, { device_id: null, device_info: null, device_bound_at: null });
+    await this.usersService.update(id, { device_id: null, device_info: null, device_bound_at: null, device_last_seen: null });
     return { ok: true };
   }
 

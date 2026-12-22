@@ -3,6 +3,7 @@ import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { User, UserRole, UserStatus } from '../entities/user.entity';
+import { deviceInUse, minutesUntilFree } from './device-lock';
 import { DEFAULT_TIME_ZONE, inWindow, validityEnded, zonedNow } from '../common/zoned-time';
 
 @Injectable()
@@ -47,18 +48,28 @@ export class AuthService {
   }
 
   // Single-device students: the device that logs in is recorded; any other device
-  // is refused until the student logs out there, or an admin resets it. Apps that do not send a device id
-  // (older versions) cannot be checked, so they are refused for these students.
-  async checkDevice(user: any, deviceId: unknown, deviceInfo: unknown): Promise<string | null> {
+  // is refused while that one is in use. It is freed by logging out there, by not
+  // using it for DEVICE_IDLE_MINUTES (so closing the app without logging out, or a
+  // browser that lost its device id, does not lock the student out the next day),
+  // or by an admin reset. Apps that do not send a device id (older versions)
+  // cannot be checked, so they are refused for these students.
+  async checkDevice(user: any, deviceId: unknown, deviceInfo: unknown, now = new Date()): Promise<string | null> {
     if (user.role !== 'Student' || user.login_type !== 'Single') return null;
     const id = typeof deviceId === 'string' && /^[A-Za-z0-9-]{16,64}$/.test(deviceId) ? deviceId : null;
     if (!id) throw new UnauthorizedException('This account can only be used on one registered device. Please update the app to the latest version and try again.');
-    if (user.device_id && user.device_id !== id) {
-      throw new UnauthorizedException('This account is registered on another device. Please contact the institute to use it on this device.');
+    if (user.device_id && user.device_id !== id && deviceInUse(user, now)) {
+      const mins = minutesUntilFree(user, now);
+      throw new UnauthorizedException(
+        `This account is in use on another device. Log out there, or try again in ${mins} minute${mins === 1 ? '' : 's'}. If you need help, contact the institute.`,
+      );
     }
-    if (!user.device_id) {
+    if (user.device_id === id) {
+      await this.usersService.update(user.id, { device_last_seen: now });
+    } else {
+      // Not registered yet, or the registered device has gone idle: this device takes over
+      // (sessions still open on the old device end on their next request).
       const info = typeof deviceInfo === 'string' ? deviceInfo.slice(0, 150) : null;
-      await this.usersService.update(user.id, { device_id: id, device_info: info, device_bound_at: new Date() });
+      await this.usersService.update(user.id, { device_id: id, device_info: info, device_bound_at: now, device_last_seen: now });
     }
     return id;
   }
@@ -68,7 +79,7 @@ export class AuthService {
   async releaseDevice(userId: string): Promise<void> {
     const user = await this.usersService.findById(userId);
     if (user?.role !== 'Student' || !user.device_id) return;
-    await this.usersService.update(user.id, { device_id: null, device_info: null, device_bound_at: null });
+    await this.usersService.update(user.id, { device_id: null, device_info: null, device_bound_at: null, device_last_seen: null });
   }
 
   async login(user: any, deviceId: string | null = null) {

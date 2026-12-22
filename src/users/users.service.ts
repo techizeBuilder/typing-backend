@@ -63,7 +63,7 @@ export class UsersService implements OnModuleInit {
 
   /** Ends every login of the user and forgets their registered device. */
   async logoutEverywhere(id: string): Promise<void> {
-    await this.usersRepository.update(id, { session_version: () => 'session_version + 1', device_id: null, device_info: null, device_bound_at: null });
+    await this.usersRepository.update(id, { session_version: () => 'session_version + 1', device_id: null, device_info: null, device_bound_at: null, device_last_seen: null });
   }
 
   private applyDynamicStatus(user: User | null): User | null {
@@ -101,6 +101,11 @@ export class UsersService implements OnModuleInit {
       user = await this.usersRepository.findOneBy({ phone: identifier });
     }
     return user;
+  }
+
+  /** Records use of a Single Device student's registered device (only if it is still the registered one). */
+  async touchDevice(id: string, deviceId: string): Promise<void> {
+    await this.usersRepository.update({ id, device_id: deviceId }, { device_last_seen: new Date() });
   }
 
   // As stored: findById reports a student whose validity has ended as Inactive.

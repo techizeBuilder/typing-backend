@@ -44,8 +44,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
     // Single-device students: a session from any device other than the
     // registered one ends (e.g. after an admin reset and a login elsewhere).
-    if (user.role === 'Student' && user.login_type === 'Single' && user.device_id && payload.did !== user.device_id) {
-      throw new UnauthorizedException('This account is now registered on another device. Please contact the institute.');
+    if (user.role === 'Student' && user.login_type === 'Single' && user.device_id) {
+      if (payload.did !== user.device_id) {
+        throw new UnauthorizedException('This account is now registered on another device. Please log in again.');
+      }
+      // Keeps the device marked "in use" (written at most once a minute).
+      const last = user.device_last_seen ? new Date(user.device_last_seen).getTime() : 0;
+      if (Date.now() - last > 60_000) this.usersService.touchDevice?.(user.id, user.device_id)?.catch(() => {});
     }
     // Role and permissions come from the database, not the token, so a role
     // change or a deactivation takes effect on the next request.

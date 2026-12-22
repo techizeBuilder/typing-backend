@@ -84,7 +84,7 @@ describe('AuthService', () => {
     ok: { id: '1', user_id: 'ok', role: 'Student', status: 'Active', password_hash: hash, validity_end: '2000-01-01' },
     off: { id: '2', user_id: 'off', role: 'Student', status: 'Inactive', password_hash: hash },
     night: { id: '3', user_id: 'night', role: 'Student', status: 'Active', password_hash: hash, allowed_login_time_start: '00:00', allowed_login_time_end: '00:01' },
-    single: { id: '4', user_id: 'single', role: 'Student', status: 'Active', password_hash: hash, login_type: 'Single', device_id: 'aaaaaaaaaaaaaaaa' },
+    single: { id: '4', user_id: 'single', role: 'Student', status: 'Active', password_hash: hash, login_type: 'Single', device_id: 'aaaaaaaaaaaaaaaa', device_last_seen: new Date() },
   };
   const usersService: any = {
     findOneRaw: async (u: string) => users[u] || null,
@@ -104,7 +104,7 @@ describe('AuthService', () => {
     await expect(auth.validateUser('off', 'pass1234')).rejects.toThrow(UnauthorizedException);
     await expect(auth.validateUser('night', 'pass1234')).rejects.toThrow(UnauthorizedException);
   });
-  it('single-device students: bound device only', async () => {
+  it('single-device students: bound device only while it is in use', async () => {
     await expect(auth.checkDevice(users.single, 'bbbbbbbbbbbbbbbb', '')).rejects.toThrow(UnauthorizedException);
     await expect(auth.checkDevice(users.single, null, '')).rejects.toThrow(UnauthorizedException);
     await expect(auth.checkDevice(users.single, 'aaaaaaaaaaaaaaaa', '')).resolves.toBe('aaaaaaaaaaaaaaaa');
