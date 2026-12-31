@@ -20,6 +20,10 @@ export interface ResultFilters {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// One live test may be taken this many times per student, whichever exam it is opened
+// from. Keep in step with MAX_LIVE_ATTEMPTS in the frontend (features/exams/examData.js).
+export const MAX_LIVE_ATTEMPTS = 3;
+
 @Injectable()
 export class ResultsService implements OnModuleInit {
   private readonly logger = new Logger(ResultsService.name);
@@ -281,7 +285,19 @@ export class ResultsService implements OnModuleInit {
     if (resultData.time_elapsed !== undefined) resultData.time_elapsed = clampInt(resultData.time_elapsed, 0, 86400, 0);
 
     const result = this.resultsRepository.create(resultData);
-    return this.resultsRepository.save(result);
+    if (!result.chapter_id) return this.resultsRepository.save(result);
+
+    // The stored test decides whether it is live, not the test_type sent by the client.
+    const [chapter] = await this.resultsRepository.manager.query('SELECT test_type FROM chapters WHERE id = $1', [result.chapter_id]);
+    if (chapter?.test_type !== 'Live Test') return this.resultsRepository.save(result);
+
+    return this.resultsRepository.manager.transaction(async (m) => {
+      // Same student + test: one save at a time, so two tabs cannot both take the last attempt.
+      await m.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`live-attempt:${result.student_id}:${result.chapter_id}`]);
+      const used = await m.count(Result, { where: { student_id: result.student_id, chapter_id: result.chapter_id } });
+      if (used >= MAX_LIVE_ATTEMPTS) throw new BadRequestException(`You have already taken this live test ${MAX_LIVE_ATTEMPTS} times. This attempt was not saved.`);
+      return m.save(result);
+    });
   }
 
   // Rank of a specific student inside a chapter's leaderboard, ranked by

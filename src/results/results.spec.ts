@@ -119,3 +119,42 @@ describe('server scoring copy', () => {
     expect(m.qualified).toBe(true);
   });
 });
+
+describe('live test attempt limit', () => {
+  const attempt = (over: any = {}) => ({ student_id: '11111111-1111-4111-8111-111111111111', chapter_id: 'live', exam_id: 'examA', test_type: 'Live Test', ...over });
+  function saver(rows: any[], chapterType = 'Live Test') {
+    const save = async (r: any) => { rows.push(r); return r; };
+    const manager: any = {
+      query: async (sql: string) => (/FROM chapters/.test(sql) ? [{ test_type: chapterType }] : []),
+      count: async (_e: any, { where }: any) => rows.filter((r) => r.student_id === where.student_id && r.chapter_id === where.chapter_id).length,
+      save,
+      transaction: async (cb: any) => cb(manager),
+    };
+    return new ResultsService({ create: (r: any) => ({ ...r }), save, manager } as any, {} as any, {} as any);
+  }
+
+  it('saves 3 attempts in total over different exams and refuses the 4th', async () => {
+    const rows: any[] = [];
+    const svc = saver(rows);
+    for (const exam_id of ['examA', 'examB', 'examC']) await svc.create(attempt({ exam_id }) as any);
+    await expect(svc.create(attempt({ exam_id: 'examD' }) as any)).rejects.toThrow(BadRequestException);
+    expect(rows).toHaveLength(3);
+  });
+  it('goes by the stored test, not the test_type the client sends', async () => {
+    const svc = saver([attempt(), attempt(), attempt()]);
+    await expect(svc.create(attempt({ test_type: 'Pre-load Test' }) as any)).rejects.toThrow(BadRequestException);
+  });
+  it('counts each student and each test separately', async () => {
+    const rows = [attempt(), attempt(), attempt()];
+    const svc = saver(rows);
+    await svc.create(attempt({ student_id: '22222222-2222-4222-8222-222222222222' }) as any);
+    await svc.create(attempt({ chapter_id: 'live2' }) as any);
+    expect(rows).toHaveLength(5);
+  });
+  it('does not limit practice tests or self assessment', async () => {
+    const rows = [attempt(), attempt(), attempt()];
+    await saver(rows, 'Pre-load Test').create(attempt() as any);
+    await saver(rows).create(attempt({ chapter_id: null }) as any);
+    expect(rows).toHaveLength(5);
+  });
+});
