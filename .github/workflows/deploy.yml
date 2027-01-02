@@ -1,0 +1,54 @@
+name: Deploy backend to VPS
+
+on:
+  push:
+    branches: [new-typing]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-typing-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          command_timeout: 30m
+          script: |
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+            set -e
+
+            cd /var/www/typing-new/backend
+            git pull --ff-only origin new-typing
+            npm install --no-save
+
+            # Purana build backup, fail hone par wapas
+            rm -rf dist.bak-last
+            cp -r dist dist.bak-last
+            if ! npm run build; then
+              echo "Build fail - purana dist wapas"
+              rm -rf dist && mv dist.bak-last dist
+              exit 1
+            fi
+
+            pm2 restart typing-new-backend --update-env
+            sleep 8
+
+            # App sach me online hai ya crash?
+            if ! pm2 describe typing-new-backend | grep -q "status.*online"; then
+              echo "App crash - purana dist wapas"
+              rm -rf dist && mv dist.bak-last dist
+              pm2 restart typing-new-backend
+              pm2 logs typing-new-backend --lines 40 --nostream
+              exit 1
+            fi
+
+            echo "Backend deploy OK: $(git log -1 --oneline)"
